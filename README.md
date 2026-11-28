@@ -13,6 +13,8 @@
 
 Query [ChEMBL](https://www.ebi.ac.uk/chembl/), EMBL-EBI's database of bioactive molecules and their measured activity against targets (IC50, Ki, EC50), with SQL from Python. The tables are read from a public S3 mirror with DuckDB, so there is no SQLite dump to download and no local database to keep. A pre-joined potency table, similarity search and substructure search are included.
 
+## Quickstart
+
 ```python
 import scigantic_chembl as chembl
 
