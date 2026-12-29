@@ -11,7 +11,7 @@
         <img alt="License" src="https://img.shields.io/github/license/Scigantic/scigantic-chembl" /></a>
 </p>
 
-Query [ChEMBL](https://www.ebi.ac.uk/chembl/), EMBL-EBI's database of bioactive molecules and their measured activity against targets (IC50, Ki, EC50), with SQL from Python. The tables are read from a public S3 mirror with DuckDB, so there is no SQLite dump to download and no local database to keep. A pre-joined potency table, similarity search and substructure search are included.
+Query [ChEMBL](https://www.ebi.ac.uk/chembl/), EMBL-EBI's database of bioactive molecules and their measured activity against targets (IC50, Ki, EC50), with SQL from Python. The tables are read from an S3 mirror with DuckDB, so there is no SQLite dump to download and no local database to keep. A pre-joined potency table, similarity search and substructure search are included.
 
 ## Quickstart
 
@@ -35,6 +35,14 @@ That query runs against `s3://scigantic-chembl` over DuckDB's httpfs extension. 
 ```console
 $ pip install scigantic-chembl
 ```
+
+## AWS credentials
+
+`s3://scigantic-chembl` is a [Requester Pays](https://docs.aws.amazon.com/AmazonS3/latest/userguide/RequesterPaysBuckets.html) bucket: S3 refuses anonymous reads, and the account making a request pays for its data transfer. Reads from inside AWS us-east-1 have no transfer charge. From anywhere else it is AWS's standard internet rate, about $0.09 per GB.
+
+This package uses the credentials the AWS CLI does, so `aws configure`, `AWS_PROFILE`, the `AWS_ACCESS_KEY_ID` variables and IAM roles all work. Without any, calls raise `MissingCredentialsError`. In a [Scigantic notebook](https://scigantic.com/archive/97a98fc5-e6f9-555c-a22f-f2b548775f14?utm_source=github&utm_medium=readme&utm_campaign=scigantic-chembl) they are already set up.
+
+Temporary credentials expire, often after an hour. If a connection from `connect()` has been open that long and starts returning HTTP 403, call `connect()` again.
 
 ## Try it on hosted data
 

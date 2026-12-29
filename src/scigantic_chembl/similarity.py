@@ -13,11 +13,13 @@ scigantic-chembl[similarity]`.
 
 from __future__ import annotations
 
+import io
+from contextlib import closing
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ._constants import BUCKET, REGION
+from .auth import open_object
 from .cache import _etag
 from .cache import is_cache_enabled as _cache_enabled
 from .cache import resolve as _resolve
@@ -70,14 +72,12 @@ def _load_corpus(release: str) -> tuple[list[str], "np.ndarray", "str | None"]:
         # A local path from here needs no filesystem argument.
         table = pq.read_table(_resolve(key))
     else:
-        import pyarrow.fs as pafs
-
-        # pyarrow's own S3 filesystem, not DuckDB: reading the packed-byte
+        # pyarrow, not DuckDB: reading the packed-byte
         # column straight off its Arrow buffer is what keeps this fast. Going
         # through DuckDB's dataframe conversion instead turns 1.68M individual
         # 256-byte python bytes objects and a few seconds becomes minutes.
-        filesystem = pafs.S3FileSystem(region=REGION, anonymous=True)
-        table = pq.read_table(f"{BUCKET}/{key}", filesystem=filesystem)
+        with closing(open_object(key)) as body:
+            table = pq.read_table(io.BytesIO(body.read()))
 
     ids = table.column("chembl_id").to_pylist()
     raw = table.column("fp").combine_chunks().buffers()[1]

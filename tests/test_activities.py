@@ -1,9 +1,14 @@
 import re
 import warnings
 
+import pytest
+
 import scigantic_chembl as chembl
 
 _ETAG_SHAPE = re.compile(r"^[0-9a-f]{32}(-\d+)?$")
+
+
+pytestmark = pytest.mark.needs_aws
 
 
 def test_omitted_release_warns_and_is_recorded():

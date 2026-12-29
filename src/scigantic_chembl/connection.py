@@ -1,5 +1,5 @@
-"""DuckDB connection helpers. Queries run against the public S3 mirror over
-httpfs, no download.
+"""DuckDB connection helpers. Queries run against the S3 mirror over
+httpfs, no download. The bucket is Requester Pays, see auth.py.
 
 This module deliberately does not participate in enable_cache() (see
 cache.py): connect() registers all ten core tables as views on every call,
@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from ._constants import BUCKET, REGION
+from .auth import secret_sql
 from .releases import _resolve_release, _validate_release
 
 if TYPE_CHECKING:
@@ -50,6 +51,10 @@ def connect(release: str | None = None) -> "duckdb.DuckDBPyConnection":
     UserWarning naming the release that was resolved, since that resolution
     isn't stable across processes and this connection carries no attribute
     of its own to recover it from afterward.
+
+    The connection carries a copy of your AWS credentials. Temporary ones
+    expire, often after an hour; call connect() again if a connection held
+    that long starts returning HTTP 403.
     """
     import duckdb
 
@@ -74,12 +79,9 @@ def connect(release: str | None = None) -> "duckdb.DuckDBPyConnection":
     con.execute("INSTALL httpfs")
     con.execute("LOAD httpfs")
     con.execute(f"SET s3_region='{REGION}'")
-    # The mirror is public-read. Without this, DuckDB looks for AWS
-    # credentials and fails on a machine that has none configured.
-    con.execute(
-        "CREATE OR REPLACE SECRET scigantic_chembl "
-        "(TYPE s3, PROVIDER config, KEY_ID '', SECRET '')"
-    )
+    # DuckDB's own credential_chain provider cannot send the Requester Pays
+    # header, so the credentials are resolved here and passed in.
+    con.execute(secret_sql())
 
     base = f"s3://{BUCKET}/{release}/parquet"
     for table in _CORE_TABLES:

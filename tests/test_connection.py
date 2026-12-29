@@ -1,4 +1,4 @@
-"""Real queries against the live public mirror, no mocks.
+"""Real queries against the live mirror, no mocks.
 
 Network-dependent by design: the whole point of this package is that it
 answers real queries against real data with no local setup, so that is what
@@ -7,7 +7,12 @@ gets tested.
 
 import warnings
 
+import pytest
+
 import scigantic_chembl as chembl
+
+
+pytestmark = pytest.mark.needs_aws
 
 
 def test_query_returns_dataframe_with_expected_columns():

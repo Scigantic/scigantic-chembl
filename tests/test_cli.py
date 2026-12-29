@@ -1,4 +1,9 @@
+import pytest
+
 from scigantic_chembl.cli import main
+
+
+pytestmark = pytest.mark.needs_aws
 
 
 def test_info_command(capsys):

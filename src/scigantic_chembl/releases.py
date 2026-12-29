@@ -8,22 +8,23 @@ a new package release every time the mirror gains a ChEMBL version.
 The manifest is fetched once per process and cached. If it can't be
 fetched (no network, a bucket hiccup), calls fall back to the snapshot
 below rather than failing outright: worst case is that the package is only
-as fresh as this package version, not broken.
+as fresh as this package version, not broken. Missing AWS credentials are not
+a hiccup: nothing else here could work either, so that error is raised.
 """
 
 from __future__ import annotations
 
 import json
-import urllib.error
-import urllib.request
 import warnings
+from contextlib import closing
 from dataclasses import dataclass
 from typing import Any, cast
 
-from ._constants import BUCKET, REGION
+from botocore.exceptions import BotoCoreError, ClientError
 
-_MANIFEST_URL = f"https://{BUCKET}.s3.{REGION}.amazonaws.com/_MANIFEST.json"
-_TIMEOUT_SECONDS = 5
+from .auth import open_object
+
+_MANIFEST_KEY = "_MANIFEST.json"
 
 # Last-known-good snapshot, shipped with this package version. Only used if
 # the live manifest can't be fetched.
@@ -79,14 +80,9 @@ def _manifest() -> dict[str, Any]:
     if _cache is not None:
         return _cache
     try:
-        with urllib.request.urlopen(_MANIFEST_URL, timeout=_TIMEOUT_SECONDS) as response:
-            _cache = json.loads(response.read())
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        # HTTPError (a URLError subclass) carries an open response body; left
-        # unclosed it raises its own ResourceWarning on garbage collection,
-        # on top of the one we're about to emit deliberately below.
-        if isinstance(exc, urllib.error.HTTPError):
-            exc.close()
+        with closing(open_object(_MANIFEST_KEY)) as body:
+            _cache = json.loads(body.read())
+    except (BotoCoreError, ClientError, ValueError) as exc:
         warnings.warn(
             f"could not fetch the live release manifest ({exc!r}); falling back "
             "to the snapshot shipped with this package version, which may be stale",

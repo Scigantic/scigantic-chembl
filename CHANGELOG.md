@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here. Versions correspond to PyPI releases.
 
+## 0.6.0 - 2026-12-29
+
+- **AWS credentials are now required.** `s3://scigantic-chembl` became a
+  Requester Pays bucket on 2026-12-29, after bulk anonymous downloads. Earlier
+  versions can no longer read it. Credentials are found the way the AWS CLI
+  finds them; without any, calls raise the new `MissingCredentialsError`.
+- Needs duckdb 1.4 or newer, and adds botocore.
+
 ## 0.5.2 - 2026-11-22
 
 - README opens with what the package reads, adds a runnable example near the top and links the matching dataset pages. Project URLs and classifiers updated. No code changes.

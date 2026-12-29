@@ -23,18 +23,20 @@ from __future__ import annotations
 import os
 import sys
 import threading
-import urllib.error
-import urllib.request
 import uuid
+from contextlib import closing
 from pathlib import Path
+from typing import Any, Callable, cast
 
-from ._constants import BUCKET, REGION
+from botocore.exceptions import BotoCoreError, ClientError
+
+from ._constants import BUCKET
+from .auth import MissingCredentialsError, open_object, s3_client
 
 _enabled = False
 _cache_dir: Path | None = None
 
 _CHUNK_BYTES = 1024 * 1024
-_TIMEOUT_SECONDS = 5
 
 # One lock per key, created on first use. Guards resolve()'s
 # check-then-download against concurrent callers asking for the same key
@@ -103,8 +105,8 @@ def cache_dir() -> Path | None:
     return _cache_dir
 
 
-def _atomic_download(url: str, local_path: Path) -> None:
-    """Stream `url` to a sibling temp file, then rename it into place.
+def _atomic_download(open_body: Callable[[], Any], local_path: Path) -> None:
+    """Stream the body `open_body()` returns to a sibling temp file, then rename it into place.
 
     The rename is atomic, so a download killed partway through never leaves
     something at `local_path` that looks cached but isn't: readers only
@@ -120,8 +122,8 @@ def _atomic_download(url: str, local_path: Path) -> None:
     since every writer here is downloading the same immutable S3 key.
     """
     tmp_path = local_path.with_name(local_path.name + f".{uuid.uuid4().hex}.part")
-    with urllib.request.urlopen(url) as response, open(tmp_path, "wb") as fh:
-        while chunk := response.read(_CHUNK_BYTES):
+    with closing(open_body()) as body, open(tmp_path, "wb") as fh:
+        while chunk := body.read(_CHUNK_BYTES):
             fh.write(chunk)
     os.replace(tmp_path, local_path)
 
@@ -148,9 +150,8 @@ def resolve(key: str) -> str:
         if local_path.exists():  # another thread finished it while we waited
             return str(local_path)
         local_path.parent.mkdir(parents=True, exist_ok=True)
-        url = f"https://{BUCKET}.s3.{REGION}.amazonaws.com/{key}"
         print(f"scigantic-chembl: caching {key} ...", file=sys.stderr, flush=True)
-        _atomic_download(url, local_path)
+        _atomic_download(lambda: open_object(key), local_path)
     return str(local_path)
 
 
@@ -163,11 +164,9 @@ def _etag(key: str) -> str | None:
     folder, not to the exact bytes at that key. This is what would catch
     an object silently changing underneath an unchanged release.
     """
-    url = f"https://{BUCKET}.s3.{REGION}.amazonaws.com/{key}"
     try:
-        request = urllib.request.Request(url, method="HEAD")
-        with urllib.request.urlopen(request, timeout=_TIMEOUT_SECONDS) as response:
-            etag = response.headers.get("ETag")
-    except (urllib.error.URLError, TimeoutError):
+        head = s3_client().head_object(Bucket=BUCKET, Key=key, RequestPayer="requester")
+    except (BotoCoreError, ClientError, MissingCredentialsError):
         return None
+    etag = cast("str | None", head.get("ETag"))
     return etag.strip('"') if etag else None
