@@ -14,12 +14,14 @@ Requires rdkit: `pip install scigantic-chembl[similarity]`.
 
 from __future__ import annotations
 
+import io
 import warnings
+from contextlib import closing
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from ._constants import BUCKET, REGION
+from .auth import open_object
 from .cache import _etag
 from .cache import is_cache_enabled as _cache_enabled
 from .cache import resolve as _resolve
@@ -60,10 +62,8 @@ def _load_corpus(release: str) -> tuple[list[str], "np.ndarray", "str | None"]:
     if _cache_enabled():
         table = pq.read_table(_resolve(key))
     else:
-        import pyarrow.fs as pafs
-
-        filesystem = pafs.S3FileSystem(region=REGION, anonymous=True)
-        table = pq.read_table(f"{BUCKET}/{key}", filesystem=filesystem)
+        with closing(open_object(key)) as body:
+            table = pq.read_table(io.BytesIO(body.read()))
 
     ids = table.column("chembl_id").to_pylist()
     raw = table.column("fp").combine_chunks().buffers()[1]

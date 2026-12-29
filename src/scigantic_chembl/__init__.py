@@ -1,8 +1,9 @@
-"""Query ChEMBL directly from a public S3 mirror. No download, no local database."""
+"""Query ChEMBL directly from an S3 mirror. No download, no local database."""
 
 from importlib.metadata import PackageNotFoundError, version as _version
 
 from .activities import activities
+from .auth import MissingCredentialsError
 from .cache import cache_dir, disable_cache, enable_cache, is_cache_enabled
 from .cache import resolve as cache_resolve
 from .connection import connect, query
@@ -38,6 +39,7 @@ __all__ = [
     "is_cache_enabled",
     "cache_dir",
     "cache_resolve",
+    "MissingCredentialsError",
     "ReleaseInfo",
     "ReleaseCapabilityError",
     "UnknownReleaseError",

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "scigantic-chembl"
-version = "0.5.2"
-description = "Query ChEMBL directly from a public S3 mirror with DuckDB, including a pre-joined potency table, similarity search, and substructure search."
+version = "0.6.0"
+description = "Query ChEMBL directly from an S3 mirror with DuckDB, including a pre-joined potency table, similarity search, and substructure search."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT-0" }
@@ -28,7 +28,9 @@ classifiers = [
 ]
 
 dependencies = [
-  "duckdb>=0.10,<2",
+  # 1.4 is the first release that can send the Requester Pays header.
+  "duckdb>=1.4,<2",
+  "botocore>=1.31,<2",
   "pyarrow>=14,<26",
   "numpy>=2.0,<3",
   "pandas>=1.5,<4",
@@ -60,6 +62,7 @@ scigantic_chembl = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["needs_aws: reads a real Requester Pays bucket; skipped without AWS credentials"]
 
 [tool.coverage.run]
 source = ["scigantic_chembl"]
@@ -75,9 +78,9 @@ source = ["scigantic_chembl"]
 # older grammar that chokes on a dependency's stub files.
 strict = true
 
-# pyarrow ships without a py.typed marker on this version; nothing to fix on
-# our side, so this is scoped to that one module rather than a blanket
+# Neither ships a py.typed marker; nothing to fix on our side, so this is
+# scoped to those two modules rather than a blanket
 # ignore_missing_imports that would also hide a real gap elsewhere.
 [[tool.mypy.overrides]]
-module = "pyarrow.*"
+module = ["pyarrow.*", "botocore.*"]
 ignore_missing_imports = true

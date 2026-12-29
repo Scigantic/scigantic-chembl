@@ -29,6 +29,9 @@ IMPOSSIBLE_FRAGMENT = (
 )
 
 
+pytestmark = pytest.mark.needs_aws
+
+
 def test_substructure_search_finds_known_matches():
     hits = chembl.substructure_search(GEFITINIB_SCAFFOLD, limit=50, max_candidates=1000)
     assert list(hits.columns) == ["chembl_id", "canonical_smiles"]

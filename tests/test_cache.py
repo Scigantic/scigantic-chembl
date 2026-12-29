@@ -18,6 +18,7 @@ def test_disabled_by_default_returns_s3_url():
     assert resolve(_SMALL_KEY) == f"s3://scigantic-chembl/{_SMALL_KEY}"
 
 
+@pytest.mark.needs_aws
 def test_enable_cache_downloads_and_reuses(tmp_path):
     resolved_dir = chembl.enable_cache(cache_dir=str(tmp_path))
     try:
@@ -49,16 +50,14 @@ def test_disable_cache_reverts_to_s3(tmp_path):
     assert resolve(_SMALL_KEY) == f"s3://scigantic-chembl/{_SMALL_KEY}"
 
 
+@pytest.mark.needs_aws
 def test_interrupted_download_leaves_no_corrupt_final_file(tmp_path):
     # A killed download must never leave something at the real path that
     # looks cached but isn't. Simulates a network drop partway through a
     # read, then confirms a real, unmocked retry recovers cleanly.
     class DroppedConnection:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc_info):
-            return False
+        def close(self):
+            pass
 
         def read(self, _n):
             if getattr(self, "_served", False):
@@ -68,7 +67,7 @@ def test_interrupted_download_leaves_no_corrupt_final_file(tmp_path):
 
     chembl.enable_cache(cache_dir=str(tmp_path))
     try:
-        with mock.patch("urllib.request.urlopen", return_value=DroppedConnection()):
+        with mock.patch.object(cache, "open_object", return_value=DroppedConnection()):
             with pytest.raises(ConnectionError):
                 resolve(_SMALL_KEY)
 
@@ -97,16 +96,14 @@ def test_concurrent_downloads_of_the_same_key_never_raise(tmp_path):
     # the first had already consumed it.
     #
     # Exercised against cache._atomic_download() directly with a real
-    # local file:// URL rather than mock.patch("urllib.request.urlopen"):
-    # mock.patch mutates a single shared module attribute, so 16 threads
+    # local file rather than mock.patch: it mutates a single shared module attribute, so 16 threads
     # each entering/exiting their own patch on the same target race each
     # other's save/restore and corrupt one another's mock, independent of
-    # anything being tested here. A real urlopen() against a local file is
-    # just as fast and has no such hazard.
+    # anything being tested here. A real local file is just as fast and has
+    # no such hazard.
     source = tmp_path / "source.bin"
     body = b"cached-body"
     source.write_bytes(body)
-    source_url = source.as_uri()
 
     local_path = tmp_path / "cached" / "key.parquet"
     local_path.parent.mkdir()
@@ -114,7 +111,7 @@ def test_concurrent_downloads_of_the_same_key_never_raise(tmp_path):
 
     def download(_i):
         try:
-            cache._atomic_download(source_url, local_path)
+            cache._atomic_download(lambda: source.open("rb"), local_path)
         except Exception as e:  # noqa: BLE001
             errors.append(e)
 
@@ -143,11 +140,8 @@ def test_concurrent_first_resolve_of_the_same_key_downloads_once(tmp_path):
     body = b"cached-body"
 
     class FakeConnection:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *exc_info):
-            return False
+        def close(self):
+            pass
 
         def read(self, *_args):
             if getattr(self, "_served", False):
@@ -157,20 +151,21 @@ def test_concurrent_first_resolve_of_the_same_key_downloads_once(tmp_path):
 
     chembl.enable_cache(cache_dir=str(tmp_path))
     try:
-        with mock.patch(
-            "urllib.request.urlopen", side_effect=lambda *a, **k: FakeConnection()
-        ) as urlopen:
+        with mock.patch.object(
+            cache, "open_object", side_effect=lambda _key: FakeConnection()
+        ) as open_object:
             with ThreadPoolExecutor(max_workers=16) as pool:
                 paths = list(pool.map(lambda _i: resolve("shared/once.parquet"), range(16)))
 
         assert len(set(paths)) == 1
-        assert urlopen.call_count == 1  # only one thread actually downloaded
+        assert open_object.call_count == 1  # only one thread actually downloaded
         final = tmp_path / "shared" / "once.parquet"
         assert final.read_bytes() == body
     finally:
         chembl.disable_cache()
 
 
+@pytest.mark.needs_aws
 def test_cached_activities_match_uncached(tmp_path):
     # The one integration-level check: caching actually gets used by a
     # real function, not just by resolve() directly, and returns the same

@@ -13,6 +13,9 @@ _ETAG_SHAPE = re.compile(r"^[0-9a-f]{32}(-\d+)?$")
 GEFITINIB_SMILES = "COC1=C(C=C2C(=C1)N=CN=C2NC3=CC(=C(C=C3)F)Cl)OCCCN4CCOCC4"
 
 
+pytestmark = pytest.mark.needs_aws
+
+
 def test_similar_compounds_returns_query_itself_as_top_hit():
     hits = chembl.similar_compounds(GEFITINIB_SMILES, top_k=5)
     assert list(hits.columns) == ["chembl_id", "tanimoto"]

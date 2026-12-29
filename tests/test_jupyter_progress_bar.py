@@ -32,6 +32,7 @@ class _JupyterLikeConnection:
         return getattr(self._real, name)
 
 
+@pytest.mark.needs_aws
 def test_connection_survives_jupyter_progress_bar_refusal(monkeypatch: pytest.MonkeyPatch) -> None:
     real_connect = duckdb.connect
     monkeypatch.setattr(duckdb, "connect", lambda *a, **k: _JupyterLikeConnection(real_connect(*a, **k)))
